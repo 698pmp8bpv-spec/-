@@ -22,9 +22,18 @@ enum AppConfig {
     /// so the site does not look zoomed-in. 0 = use the screen width.
     static let iPadLayoutWidth = 1024
 
+    /// Inject Web/polyfills.js (core-js + ResizeObserver + IntersectionObserver + shims)
+    /// so sites written for newer Safari can run on iOS 12.
+    static let injectPolyfills = true
+
+    static let reloadTitle = "إعادة تحميل الصفحة"
+    static let diagnosticsTitle = "تشخيص المشكلة"
+    static let copyTitle = "نسخ"
+    static let closeTitle = "إغلاق"
+
     /// Page-size menu (three-finger tap).
     static let sizeMenuTitle = "حجم الصفحة"
-    static let sizeHint = "لتغيير حجم الصفحة: المس الشاشة بثلاث أصابع."
+    static let sizeHint = "لتغيير حجم الصفحة أو فتح التشخيص: المس الشاشة بثلاث أصابع."
     static let sizeOptions: [(String, String)] = [
         ("ملاءمة تلقائية (مستحسن)", "auto"),
         ("120٪", "1.2"),

@@ -21,6 +21,16 @@ final class WebViewController: UIViewController {
         config.mediaTypesRequiringUserActionForPlayback = []
         config.applicationNameForUserAgent = AppConfig.userAgentSuffix
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
+
+        // Error recorder first, then the iOS 12 polyfills, before any site script runs.
+        config.userContentController.addUserScript(
+            WKUserScript(source: Diagnostics.recorderJS, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        if AppConfig.injectPolyfills,
+           let url = Bundle.main.url(forResource: "polyfills", withExtension: "js"),
+           let js = try? String(contentsOf: url, encoding: .utf8) {
+            config.userContentController.addUserScript(
+                WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
         if AppConfig.disableZoom {
             let script = WKUserScript(source: WebViewController.zoomLockJS,
                                       injectionTime: .atDocumentEnd,
@@ -196,7 +206,7 @@ final class WebViewController: UIViewController {
         }
     }
 
-    /// Three-finger tap anywhere: choose the page size.
+    /// Three-finger tap anywhere: page size, reload, diagnostics.
     @objc private func showSizeMenu() {
         guard presentedViewController == nil else { return }
         let sheet = UIAlertController(title: AppConfig.sizeMenuTitle, message: nil, preferredStyle: .actionSheet)
@@ -207,6 +217,12 @@ final class WebViewController: UIViewController {
                 self?.applyPageSize()
             })
         }
+        sheet.addAction(UIAlertAction(title: AppConfig.reloadTitle, style: .default) { [weak self] _ in
+            self?.webView.reload()
+        })
+        sheet.addAction(UIAlertAction(title: AppConfig.diagnosticsTitle, style: .default) { [weak self] _ in
+            self?.showDiagnostics()
+        })
         sheet.addAction(UIAlertAction(title: AppConfig.cancelTitle, style: .cancel, handler: nil))
         if let pop = sheet.popoverPresentationController {   // required on iPad
             pop.sourceView = view
@@ -214,6 +230,18 @@ final class WebViewController: UIViewController {
             pop.permittedArrowDirections = []
         }
         present(sheet, animated: true)
+    }
+
+    private func showDiagnostics() {
+        webView.evaluateJavaScript(Diagnostics.collectJS) { [weak self] result, error in
+            guard let self = self else { return }
+            let pageReport = (result as? String) ?? "page script unavailable: \(error?.localizedDescription ?? "-")"
+            let report = Diagnostics.shared.nativeReport(webView: self.webView) + "\n" + pageReport
+            let vc = DiagnosticsViewController(report: report)
+            let nav = UINavigationController(rootViewController: vc)
+            nav.modalPresentationStyle = .formSheet
+            self.present(nav, animated: true)
+        }
     }
 
     private func showSizeHintOnce() {
@@ -283,6 +311,8 @@ final class WebViewController: UIViewController {
 
     private func showError(for error: Error) {
         let ns = error as NSError
+        Diagnostics.shared.log("NAV FAIL \(ns.domain) \(ns.code): \(ns.localizedDescription) " +
+                               "\((ns.userInfo[NSURLErrorFailingURLStringErrorKey] as? String) ?? "")")
         if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
         // "Frame load interrupted" happens when we hand a link to another app: not an error.
         if ns.domain == "WebKitErrorDomain" && ns.code == 102 { return }
@@ -340,7 +370,22 @@ extension WebViewController: WKNavigationDelegate {
         showError(for: error)
     }
 
+    /// Logs every certificate check (old iOS 12 trust stores are a common cause of
+    /// missing styles/images). Trust decisions stay with the system.
+    func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+                 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let space = challenge.protectionSpace
+        if space.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = space.serverTrust {
+            var cfError: CFError?
+            let ok = SecTrustEvaluateWithError(trust, &cfError)
+            Diagnostics.shared.log(ok ? "TLS ok \(space.host)"
+                                      : "TLS FAIL \(space.host): \((cfError as Error?)?.localizedDescription ?? "?")")
+        }
+        completionHandler(.performDefaultHandling, nil)
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        Diagnostics.shared.log("WEB PROCESS CRASHED (memory?) - reloading")
         webView.reload()   // recover from a crashed page (e.g. low memory)
     }
 }
