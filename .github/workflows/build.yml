@@ -1,0 +1,92 @@
+name: Build IPA (iOS 12, arm64)
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed to create the Release with the .ipa
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 15.4 (supports iOS 12 deployment target)
+        run: |
+          if [ -d /Applications/Xcode_15.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_15.4.app
+          fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build app (no code signing)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project AbwaabWeb.xcodeproj \
+            -scheme AbwaabWeb \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA (Payload/AbwaabWeb.app)
+        run: |
+          set -e
+          APP="build/Build/Products/Release-iphoneos/AbwaabWeb.app"
+          test -d "$APP"
+
+          # Ad-hoc signature: NOT an Apple developer certificate, needs no account.
+          # iOS refuses to run a binary with no signature blob at all, even when
+          # jailbroken; AppSync Unified accepts this ad-hoc ("fake") signature.
+          if [ -d "$APP/Frameworks" ]; then
+            find "$APP/Frameworks" -maxdepth 1 \( -name "*.dylib" -o -name "*.framework" \) \
+              -exec codesign --force --sign - --timestamp=none {} \;
+          fi
+          codesign --force --sign - --timestamp=none "$APP"
+
+          echo "---- checks ----"
+          lipo -info "$APP/AbwaabWeb"
+          plutil -p "$APP/Info.plist" | grep -E "MinimumOSVersion|CFBundleIdentifier|CFBundleDisplayName|UIRequiresFullScreen"
+          otool -l "$APP/AbwaabWeb" | grep -A4 -E "LC_VERSION_MIN_IPHONEOS|LC_BUILD_VERSION" | head -12
+
+          rm -rf out && mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          (cd out && zip -qry AbwaabWeb.ipa Payload)
+          unzip -l out/AbwaabWeb.ipa | head -15
+
+      - name: Upload IPA to Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AbwaabWeb-ipa
+          path: out/AbwaabWeb.ipa
+          if-no-files-found: error
+
+      # GitHub always wraps Artifacts in a .zip. The Release below gives a
+      # direct AbwaabWeb.ipa download link (open it from Safari on the iPad -> Filza).
+      - name: Publish IPA as a Release (direct .ipa download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" out/AbwaabWeb.ipa \
+            --repo "${{ github.repository }}" \
+            --title "AbwaabWeb ${{ github.run_number }}" \
+            --notes "Ad-hoc signed IPA for iOS 12+ (arm64). Install with Filza + AppSync Unified." \
+            --latest
