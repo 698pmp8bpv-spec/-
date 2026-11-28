@@ -9,6 +9,7 @@ final class WebViewController: UIViewController {
     private let refreshControl = UIRefreshControl()
     private let errorView = UIView()
     private let errorLabel = UILabel()
+    private let diagBanner = UIButton(type: .system)
     private var progressObservation: NSKeyValueObservation?
     private var lastFailedURL: URL?
 
@@ -63,6 +64,7 @@ final class WebViewController: UIViewController {
         view.addSubview(progressBar)
 
         buildErrorView()
+        buildDiagBanner()
 
         let guide = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
@@ -244,6 +246,43 @@ final class WebViewController: UIViewController {
         }
     }
 
+    private func buildDiagBanner() {
+        diagBanner.translatesAutoresizingMaskIntoConstraints = false
+        diagBanner.setTitle(AppConfig.brokenPageBanner, for: .normal)
+        diagBanner.titleLabel?.font = UIFont.boldSystemFont(ofSize: 15)
+        diagBanner.titleLabel?.numberOfLines = 2
+        diagBanner.titleLabel?.textAlignment = .center
+        diagBanner.setTitleColor(.white, for: .normal)
+        diagBanner.backgroundColor = UIColor(red: 0.75, green: 0.22, blue: 0.17, alpha: 0.95)
+        diagBanner.layer.cornerRadius = 12
+        diagBanner.contentEdgeInsets = UIEdgeInsets(top: 12, left: 18, bottom: 12, right: 18)
+        diagBanner.isHidden = true
+        diagBanner.addTarget(self, action: #selector(bannerTapped), for: .touchUpInside)
+        view.addSubview(diagBanner)
+        NSLayoutConstraint.activate([
+            diagBanner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            diagBanner.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
+            diagBanner.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -40),
+        ])
+    }
+
+    @objc private func bannerTapped() {
+        diagBanner.isHidden = true
+        showDiagnostics()
+    }
+
+    /// A few seconds after load: if no stylesheet actually applied, offer the report.
+    private func checkPageHealth() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            let js = "(function(){var l=[].slice.call(document.querySelectorAll('link[rel~=\"stylesheet\"]'));" +
+                     "var ok=l.filter(function(x){return !!x.sheet}).length;" +
+                     "return (l.length>0&&ok===0)||document.styleSheets.length===0;})()"
+            self?.webView.evaluateJavaScript(js) { result, _ in
+                if (result as? Bool) == true { self?.diagBanner.isHidden = false }
+            }
+        }
+    }
+
     private func showSizeHintOnce() {
         let key = "sizeHintShown"
         guard !UserDefaults.standard.bool(forKey: key), presentedViewController == nil else { return }
@@ -360,6 +399,7 @@ extension WebViewController: WKNavigationDelegate {
         lastFailedURL = nil
         applyPageSize()
         showSizeHintOnce()
+        checkPageHealth()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -370,18 +410,25 @@ extension WebViewController: WKNavigationDelegate {
         showError(for: error)
     }
 
-    /// Logs every certificate check (old iOS 12 trust stores are a common cause of
-    /// missing styles/images). Trust decisions stay with the system.
+    /// Certificate check with an up-to-date root store (see TrustStore). Logged for diagnostics.
     func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
                  completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         let space = challenge.protectionSpace
-        if space.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = space.serverTrust {
-            var cfError: CFError?
-            let ok = SecTrustEvaluateWithError(trust, &cfError)
-            Diagnostics.shared.log(ok ? "TLS ok \(space.host)"
-                                      : "TLS FAIL \(space.host): \((cfError as Error?)?.localizedDescription ?? "?")")
+        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = space.serverTrust else {
+            completionHandler(.performDefaultHandling, nil); return
         }
-        completionHandler(.performDefaultHandling, nil)
+        switch TrustStore.evaluate(trust) {
+        case .system:
+            Diagnostics.shared.log("TLS ok \(space.host)")
+            completionHandler(.performDefaultHandling, nil)
+        case .updatedRoots:
+            Diagnostics.shared.log("TLS FIXED (updated roots) \(space.host)")
+            completionHandler(.useCredential, URLCredential(trust: trust))
+        case .failed(let why):
+            Diagnostics.shared.log("TLS FAIL \(space.host): \(why)")
+            completionHandler(.performDefaultHandling, nil)
+        }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

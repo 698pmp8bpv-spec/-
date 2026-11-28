@@ -29,6 +29,7 @@ enum AppConfig {
     static let reloadTitle = "إعادة تحميل الصفحة"
     static let diagnosticsTitle = "تشخيص المشكلة"
     static let copyTitle = "نسخ"
+    static let brokenPageBanner = "الصفحة ما اكتمل تحميلها - اضغط هنا لعرض التشخيص"
     static let closeTitle = "إغلاق"
 
     /// Page-size menu (three-finger tap).

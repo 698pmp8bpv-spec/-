@@ -86,7 +86,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" out/AbwaabWeb.ipa \
+          gh release create "$TAG" out/AbwaabWeb.ipa --target "${{ github.sha }}" \
             --repo "${{ github.repository }}" \
             --title "AbwaabWeb ${{ github.run_number }}" \
             --notes "Ad-hoc signed IPA for iOS 12+ (arm64). Install with Filza + AppSync Unified." \
