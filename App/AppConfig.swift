@@ -18,6 +18,23 @@ enum AppConfig {
     /// smaller than 16px, so this makes inputs 16px. Set false if it changes the look.
     static let forceInputFontSize = true
 
+    /// On iPad the page is laid out this wide (like a desktop browser) and scaled to fit,
+    /// so the site does not look zoomed-in. 0 = use the screen width.
+    static let iPadLayoutWidth = 1024
+
+    /// Page-size menu (three-finger tap).
+    static let sizeMenuTitle = "حجم الصفحة"
+    static let sizeHint = "لتغيير حجم الصفحة: المس الشاشة بثلاث أصابع."
+    static let sizeOptions: [(String, String)] = [
+        ("ملاءمة تلقائية (مستحسن)", "auto"),
+        ("120٪", "1.2"),
+        ("100٪", "1"),
+        ("90٪", "0.9"),
+        ("80٪", "0.8"),
+        ("70٪", "0.7"),
+        ("60٪", "0.6"),
+    ]
+
     /// Brand-neutral accent color used for the progress bar and buttons.
     static let accent = UIColor(red: 0.07, green: 0.47, blue: 0.55, alpha: 1)
 

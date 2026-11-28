@@ -84,6 +84,12 @@ final class WebViewController: UIViewController {
             self.progressBar.isHidden = p >= 1.0
         }
 
+        let threeFingers = UITapGestureRecognizer(target: self, action: #selector(showSizeMenu))
+        threeFingers.numberOfTouchesRequired = 3
+        threeFingers.cancelsTouchesInView = false
+        threeFingers.delegate = self
+        webView.addGestureRecognizer(threeFingers)
+
         // iOS 12 WKWebView can stay zoomed/shifted after the keyboard closes: snap back.
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillHide),
                                                name: UIResponder.keyboardWillHideNotification, object: nil)
@@ -93,56 +99,130 @@ final class WebViewController: UIViewController {
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
-    // MARK: - Zoom lock
+    // MARK: - Page size (fit-to-screen) + zoom lock
 
-    /// Runs inside every page: fixes the viewport to 1x, stops double-tap zoom and
-    /// text inflation on rotation, and keeps the setting if the site rewrites it.
+    /// Runs inside every page. The native side tells it the screen width and the chosen
+    /// size; it sets the viewport so WebKit scales the page to fit, and blocks
+    /// pinch / double-tap / focus zoom. It keeps its setting if the site rewrites it.
     private static let zoomLockJS: String = {
         let inputCSS = AppConfig.forceInputFontSize
             ? "input,textarea,select{font-size:16px!important;}" : ""
         return """
         (function () {
-          var C = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no';
-          function fix() {
+          if (window.__appZoomInit) return; window.__appZoomInit = true;
+          var st = { dw: window.innerWidth || screen.width || 768, mode: 'auto', base: 0 };
+          var want = '';
+          function meta() {
             var head = document.head || document.documentElement;
             var m = document.querySelector('meta[name="viewport"]');
             if (!m) { m = document.createElement('meta'); m.setAttribute('name', 'viewport'); head.appendChild(m); }
-            if (m.getAttribute('content') !== C) m.setAttribute('content', C);
+            return m;
           }
-          fix();
+          function layoutWidth() {
+            var dw = st.dw;
+            if (st.mode !== 'auto') {
+              var f = parseFloat(st.mode) || 1;
+              return Math.round(dw / f);
+            }
+            var w = Math.max(st.base || 0, dw);
+            var cap = Math.round(w * 1.6);
+            var sw = document.documentElement ? document.documentElement.scrollWidth : 0;
+            if (sw > w + 4) w = Math.min(sw, cap);   // page wider than screen: shrink to fit
+            return w;
+          }
+          function apply(force) {
+            var c = 'width=' + layoutWidth() + ', user-scalable=no';
+            var m = meta();
+            if (force && m.getAttribute('content') === c) {
+              m.setAttribute('content', c + ', shrink-to-fit=no');   // nudge WebKit to re-apply
+              setTimeout(function () { meta().setAttribute('content', c); }, 30);
+            } else if (m.getAttribute('content') !== c) {
+              m.setAttribute('content', c);
+            }
+            want = c;
+          }
+          window.__appSetZoom = function (dw, mode, base) {
+            st.dw = dw; st.mode = String(mode); st.base = base || 0; apply(true);
+          };
           var s = document.createElement('style');
           s.textContent = 'html{-webkit-text-size-adjust:100%!important;}' +
                           '*{touch-action:manipulation;}' + '\(inputCSS)';
           (document.head || document.documentElement).appendChild(s);
+          apply(false);
           if (window.MutationObserver && document.head) {
-            new MutationObserver(fix).observe(document.head,
-              { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
+            new MutationObserver(function () {
+              if (want && meta().getAttribute('content') !== want) meta().setAttribute('content', want);
+            }).observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
           }
+          // single-page sites keep changing content: re-check the fit for a while
+          var n = 0, t = setInterval(function () { if (st.mode === 'auto') apply(false); if (++n > 20) clearInterval(t); }, 1000);
+          window.addEventListener('load', function () { apply(false); });
         })();
         """
     }()
 
-    /// Native side of the lock: the scroll view itself cannot zoom.
-    private func lockZoom() {
+    private static let zoomKey = "pageSizeMode"
+    private var zoomMode: String {
+        get { return UserDefaults.standard.string(forKey: WebViewController.zoomKey) ?? "auto" }
+        set { UserDefaults.standard.set(newValue, forKey: WebViewController.zoomKey) }
+    }
+
+    /// Sends the screen width + chosen size to the page script.
+    private func applyPageSize() {
         guard AppConfig.disableZoom else { return }
-        let sv = webView.scrollView
-        sv.minimumZoomScale = 1.0
-        sv.maximumZoomScale = 1.0
-        if sv.zoomScale != 1.0 { sv.setZoomScale(1.0, animated: false) }
-        sv.pinchGestureRecognizer?.isEnabled = false
-        sv.bouncesZoom = false
+        webView.scrollView.pinchGestureRecognizer?.isEnabled = false
+        webView.scrollView.bouncesZoom = false
+        let dw = Int(webView.bounds.width.rounded())
+        guard dw > 0 else { return }
+        let base = UIDevice.current.userInterfaceIdiom == .pad ? AppConfig.iPadLayoutWidth : 0
+        let js = "window.__appSetZoom && window.__appSetZoom(\(dw), '\(zoomMode)', \(base));"
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.applyPageSize() }
     }
 
     @objc private func keyboardWillHide() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self = self else { return }
-            self.lockZoom()
+            self.applyPageSize()   // undo any zoom left over from typing
             let sv = self.webView.scrollView
             let maxY = max(0, sv.contentSize.height - sv.bounds.height + sv.contentInset.bottom)
             if sv.contentOffset.y > maxY {
                 sv.setContentOffset(CGPoint(x: 0, y: maxY), animated: true)
             }
         }
+    }
+
+    /// Three-finger tap anywhere: choose the page size.
+    @objc private func showSizeMenu() {
+        guard presentedViewController == nil else { return }
+        let sheet = UIAlertController(title: AppConfig.sizeMenuTitle, message: nil, preferredStyle: .actionSheet)
+        for (title, mode) in AppConfig.sizeOptions {
+            let mark = (mode == zoomMode) ? "✓ " : ""
+            sheet.addAction(UIAlertAction(title: mark + title, style: .default) { [weak self] _ in
+                self?.zoomMode = mode
+                self?.applyPageSize()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: AppConfig.cancelTitle, style: .cancel, handler: nil))
+        if let pop = sheet.popoverPresentationController {   // required on iPad
+            pop.sourceView = view
+            pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            pop.permittedArrowDirections = []
+        }
+        present(sheet, animated: true)
+    }
+
+    private func showSizeHintOnce() {
+        let key = "sizeHintShown"
+        guard !UserDefaults.standard.bool(forKey: key), presentedViewController == nil else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        let alert = UIAlertController(title: nil, message: AppConfig.sizeHint, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: AppConfig.okTitle, style: .default, handler: nil))
+        present(alert, animated: true)
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle { return .default }
@@ -248,7 +328,8 @@ extension WebViewController: WKNavigationDelegate {
         refreshControl.endRefreshing()
         errorView.isHidden = true
         lastFailedURL = nil
-        lockZoom()
+        applyPageSize()
+        showSizeHintOnce()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -312,5 +393,12 @@ extension WebViewController: WKUIDelegate {
         } else {
             fallback()   // never leave WebKit waiting, or the page freezes
         }
+    }
+}
+
+extension WebViewController: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        return true
     }
 }
