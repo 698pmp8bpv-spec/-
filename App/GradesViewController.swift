@@ -17,7 +17,7 @@ final class GradesViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "الأدلة"
+        title = "أدلـــــــــة"
         view.backgroundColor = UIColor(white: 0.96, alpha: 1)
         navigationItem.rightBarButtonItem = UIBarButtonItem(title: "تحميل الكل", style: .plain,
                                                             target: self, action: #selector(downloadEverything))
@@ -114,7 +114,7 @@ final class GradesViewController: UIViewController {
         let msg = "تطبيق شخصي يجمع روابط أدلة المعلم للمواد الأساسية (الصف 8–12) من موقع \(Catalog.file.source).\n\n" +
                   "اضغط على أي دليل مرة واحدة ليتم تحميله وحفظه، وبعدها يفتح بدون إنترنت.\n\n" +
                   "جميع حقوق الأدلة محفوظة لوزارة التربية والتعليم بسلطنة عُمان.\nتحديث القائمة: \(Catalog.file.updated)"
-        let a = UIAlertController(title: "الأدلة", message: msg, preferredStyle: .alert)
+        let a = UIAlertController(title: "أدلـــــــــة", message: msg, preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "حسناً", style: .default, handler: nil))
         present(a, animated: true)
     }
