@@ -1,0 +1,31 @@
+# XcodeGen spec: run `xcodegen generate` to create Adlah.xcodeproj
+name: Adlah
+options:
+  deploymentTarget:
+    iOS: "12.0"
+targets:
+  Adlah:
+    type: application
+    platform: iOS
+    deploymentTarget: "12.0"
+    sources:
+      - path: App
+      - path: Resources
+        buildPhase: resources
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.personal.adlah
+        PRODUCT_NAME: Adlah
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "12.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ARCHS: arm64
+        ONLY_ACTIVE_ARCH: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_BITCODE: NO
+        DEAD_CODE_STRIPPING: YES
