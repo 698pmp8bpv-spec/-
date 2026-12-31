@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>شاشة السيارة</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="شاشة السيارة">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<style>
+@font-face{font-family:R;src:url(font.ttf);font-display:swap}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--ink:#f6f0e0;--milk:#f3ead4;--dim:#a8a59c;--tile:#161615;--line:#2a2a28;--amber:#e8a02a;--dark:#15130e}
+html{background:#000;color:var(--ink);font:16px/1.5 R,system-ui,sans-serif}
+body{margin:0;min-height:100vh;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 92px);max-width:620px;margin:auto}
+button,input{font:inherit;color:inherit;border:0;border-radius:14px}
+button{background:#232321;min-height:48px;padding:10px 16px;cursor:pointer}button:active{opacity:.7}button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.go{background:var(--milk);color:var(--dark);font-weight:500}
+input{width:100%;background:var(--tile);padding:14px 16px;min-height:52px;font-size:17px}input::placeholder{color:var(--dim)}
+header{display:flex;align-items:center;gap:14px;background:var(--tile);border-radius:20px;padding:14px 18px;margin-bottom:16px}
+#sp{font-size:44px;line-height:1;font-weight:500;min-width:72px;text-align:center;direction:ltr;font-variant-numeric:tabular-nums}#sp.over{color:#ff5b4d}
+header small,.s{color:var(--dim);font-size:14px;display:block}
+#st{flex:1;min-width:0}#st b{font-weight:500;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+h2{font-size:19px;font-weight:500;margin:22px 0 10px}
+.r{display:flex;align-items:center;gap:12px;background:var(--tile);border-radius:16px;padding:10px 14px;margin-bottom:8px;min-height:64px;width:100%;text-align:right}
+.r>span{flex:1;min-width:0}.r>span b{font-weight:400;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.r em{font-style:normal;color:var(--amber);font-size:14px;white-space:nowrap}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:9px}.g button{min-height:60px}
+.on{background:var(--milk);color:var(--dark)}
+nav{position:fixed;inset:auto 0 0 0;background:#0b0b0b;border-top:1px solid var(--line);display:flex;padding:6px 8px calc(env(safe-area-inset-bottom) + 6px)}
+nav button{flex:1;background:none;color:var(--dim);font-size:14px;padding:6px 2px;min-height:58px;display:flex;flex-direction:column;align-items:center;gap:3px}nav button[aria-current=true]{color:var(--milk)}nav svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sw{width:54px;height:32px;min-height:0;border-radius:16px;background:#33332f;position:relative;flex:none;padding:0}.sw i{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:12px;background:#8d8a80;transition:transform .15s}.r[aria-checked=true] .sw{background:var(--amber)}.r[aria-checked=true] .sw i{transform:translateX(-22px);background:#fff}
+#sheet{position:fixed;inset:0;background:#000b;display:flex;align-items:flex-end;z-index:5}#sheet[hidden]{display:none}#sheet>div{background:#121211;width:100%;max-width:620px;margin:auto auto 0;border-radius:24px 24px 0 0;padding:20px 16px calc(env(safe-area-inset-bottom) + 20px)}#sheet h2{margin:0 0 2px}#sheet .g{margin-top:14px}
+#msg{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 92px);background:var(--milk);color:var(--dark);border-radius:14px;padding:13px 16px;text-align:center;z-index:9;transition:opacity .2s;opacity:0;pointer-events:none}#msg.v{opacity:1}
+#off{background:#3a1613;border-radius:14px;padding:12px 16px;margin-bottom:14px}[hidden]{display:none!important}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chips button{flex:1;padding:10px 6px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="off" role="alert" hidden></div>
+<header><div><div id="sp">--</div><small style="text-align:center">كم/س</small></div><div id="st"><b id="t1">شاشة السيارة</b><small id="t2">جاري الربط…</small></div><button id="end" hidden>إنهاء</button></header>
+<main id="m"></main>
+<nav aria-label="الأقسام"><button data-t="go"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>الوجهة</button><button data-t="scr"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 21h6"/></svg>الشاشة</button><button data-t="set"><svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.500"/><circle cx="8" cy="16" r="2.500"/></svg>الإعدادات</button></nav>
+<div id="sheet" hidden><div role="dialog" aria-modal="true"></div></div><div id="msg" role="status"></div>
+<script>
+'use strict';
+const $=q=>document.querySelector(q),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const mem={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+// the key stays in the address on purpose: a page added to the home screen starts from this address
+let key=location.hash.slice(1);if(/^[a-z0-9]{20}$/.test(key))mem.set('k',key);else key=mem.get('k')||'';
+const A=window.App||null; // inside the phone app; missing when the page is opened in a browser
+if(A)key=A.paired()?'app':'';
+const wait={};let wid=0;window.back=(id,code,t)=>{const f=wait[id];delete wait[id];if(f)f({status:code,ok:code===200,json:async()=>JSON.parse(t)})};
+const post=(o,sig)=>A?new Promise((y,n)=>{const id=++wid;wait[id]=r=>r.status?y(r):n(new Error('net'));sig.addEventListener('abort',()=>{delete wait[id];n(new Error('late'))});A.call(id,JSON.stringify(o))}):fetch('/api',{method:'POST',body:JSON.stringify(Object.assign({k:key},o)),signal:sig});
+let S=null,tab='go',lost=0,busy=false,apps=null,res=null,q='';
+let hadLa=false,mt;const say=t=>{const m=$('#msg');m.textContent=t;m.classList.add('v');clearTimeout(mt);mt=setTimeout(()=>m.classList.remove('v'),2800)};
+const api=async(o,ms)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||(A?9000:6000));try{const r=await post(o,c.signal);if(r.status===403){const e=new Error('key');e.key=1;throw e}if(!r.ok)throw new Error(r.status);const j=await r.json();if(j.err){const e=new Error(j.err);e.say=1;throw e}return j}finally{clearTimeout(t)}};
+const run=async(o,ok)=>{try{const j=await api(o);if(j.set)take(j);if(ok)say(ok);return j}catch(e){say(e.say?e.message:e.key?'الرمز تغيّر. صوّره من الشاشة مرة ثانية':'ما وصل للشاشة');return null}};
+const off=t=>{const o=$('#off');o.hidden=!t;if(t)o.textContent=t};
+const take=j=>{const a=JSON.stringify([j.set,j.places.map(p=>[p.n,p.la,p.lo,p.h]),j.limit,j.auto]),b=S&&S.sig;S=j;S.sig=a;off('');if(j.la!=null!==hadLa){hadLa=j.la!=null;S.sig=''}const sp=$('#sp');sp.textContent=j.speed<0?'--':j.speed;sp.classList.toggle('over',!!j.over);
+ $('#t1').textContent=j.goal?'إلى '+j.goal:'مربوط بالشاشة';$('#t2').textContent=j.goal?j.left:j.km>0?'الرحلة '+j.km+' كم، أعلى سرعة '+j.top:'جاهز';$('#end').hidden=!j.goal;if(a!==b&&!(tab==='go'&&q))draw()};
+let on=false;const poll=async()=>{on=true;if(key&&!document.hidden&&!busy){busy=true;try{take(await api({do:'status'},A?9000:4000));lost=0}catch(e){if(e.key)off(A?'الرمز تغيّر في الشاشة. صوّره من جديد من الإعدادات.':'الرمز غير صحيح أو تغيّر. افتح «ربط الجوال» في الشاشة وصوّر الرمز.');else if(++lost>1){if(A&&S&&S.la!=null){delete S.la;draw()}off('الشاشة مو متصلة. تأكد إنها شغّالة وعلى نفس الشبكة.');$('#t1').textContent='شاشة السيارة';$('#t2').textContent='غير متصل'}}busy=false}setTimeout(poll,1500)};
+const row=(p,tap)=>{const b=el('button','r'),s=el('span');s.append(el('b','',(p.h?'المنزل: ':'')+p.n));if(p.s)s.append(el('small','s',p.s));b.append(s);if(p.d)b.append(el('em','',p.d));b.onclick=()=>tap(p);return b};
+const btn=(t,f,c)=>{const b=el('button',c||'',t);b.onclick=f;return b};
+const sheet=(f)=>{const s=$('#sheet'),d=s.firstElementChild;d.textContent='';f(d);s.hidden=false;const b=d.querySelector('button');if(b)b.focus()};
+const shut=()=>{$('#sheet').hidden=true};$('#sheet').onclick=e=>{if(e.target.id==='sheet')shut()};addEventListener('keydown',e=>{if(e.key==='Escape')shut()});
+const near=(a,b)=>Math.abs(a.la-b.la)<2e-5&&Math.abs(a.lo-b.lo)<2e-5;
+const place=p=>sheet(d=>{const k=S&&S.places.find(x=>near(x,p));d.append(el('h2','',k?k.n:p.n));const n=[p.s,p.d].filter(Boolean).join(' · ');if(n)d.append(el('small','s',n));
+ let name=null;if(!k){name=el('input');name.value=p.n;name.maxLength=60;name.setAttribute('aria-label','اسم المكان');name.style.marginTop='12px';d.append(name)}
+ const nm=()=>k?k.n:(name.value.trim()||p.n),at={la:p.la,lo:p.lo},g=el('div','g');
+ g.append(btn('ابدأ الاتجاهات',()=>{shut();run(Object.assign({do:'go',n:nm(),start:true},at),'وصلت للشاشة')},'go'),btn('اعرضه على الخريطة',()=>{shut();run(Object.assign({do:'go',n:nm(),start:false},at),'ظاهر على الشاشة')}));
+ if(!k||!k.h)g.append(btn('عيّنه المنزل',async()=>{const h=S&&S.places.find(x=>x.h);if(h&&!confirm('المنزل الحالي «'+h.n+'». تبدّله؟'))return;shut();run(Object.assign({do:'save',n:nm(),home:true},at),'صار هذا المنزل')}));
+ g.append(k?btn('حذف',()=>{if(!confirm('تحذف «'+k.n+'»؟'))return;shut();run(Object.assign({do:'remove'},at),'انحذف')}):btn('حفظ',()=>{shut();run(Object.assign({do:'save',n:nm()},at),'انحفظ في الشاشة')}));
+ d.append(g);const c=btn('إغلاق',shut);c.style.cssText='width:100%;margin-top:9px';d.append(c)});
+// a copied location: plain numbers, or a long map link that carries them
+const coords=t=>{let s=t;try{s=decodeURIComponent(t)}catch(e){}const m=s.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/)||s.match(/[@=:\s(]?(-?\d{1,2}\.\d{2,})\s*[,،]\s*\+?(-?\d{1,3}\.\d{2,})/);if(!m)return null;const la=+m[1],lo=+m[2];return Math.abs(la)<=90&&Math.abs(lo)<=180?{la,lo}:null};
+let sid=0,stm,wip=false;
+// a place shared from a maps app, or a short link that the phone opened through its own internet
+window.shared=(n,t)=>{wip=false;const c=coords(t||'');tab='go';if(c){q='';res=null;draw();place(Object.assign({n:n||'مكان من الجوال',s:c.la.toFixed(5)+', '+c.lo.toFixed(5)},c));return}if(n){q=n;res=null;draw();const i=$('input[type=search]');if(i)i.value=n;look(n);say('الرابط ما فيه إحداثيات، بحثت لك بالاسم');return}res='link';list()};
+window.onBack=()=>{if(!$('#sheet').hidden){shut();return true}if(tab!=='go'&&key){tab='go';draw();return true}return false};
+window.onPaired=()=>{key='app';lost=0;off('');tab='go';S=null;$('#t2').textContent='جاري الربط…';draw();if(!on)poll();say('انحفظ الرمز، جاري الربط')};
+const look=v=>{q=v.trim();const id=++sid;clearTimeout(stm);if(q.length<2){res=null;list();return}const c=coords(q);if(c){res=[Object.assign({n:'مكان من الجوال',s:c.la.toFixed(5)+', '+c.lo.toFixed(5)},c)];list();return}if(/^https?:/i.test(q)){if(A){A.resolve(q);res=[];wip=true;list();return}res='link';list();return}
+ stm=setTimeout(async()=>{const j=await run({do:'search',q});if(id!==sid||!j)return;res=j.r;list()},300)};
+const ago=t=>{const m=Math.max(0,Math.round((Date.now()-t)/60000));const w=(n,a,b,c)=>'قبل '+(n===1?a:n===2?b:n+' '+(n%100>2&&n%100<11?c:a)),h=Math.round(m/60);return m<2?'الحين':m<60?w(m,'دقيقة','دقيقتين','دقايق'):m<1440?w(h,'ساعة','ساعتين','ساعات'):w(Math.round(m/1440),'يوم','يومين','أيام')};
+const last=l=>{if(!A)return;const k=A.parked();if(!k)return;const p=JSON.parse(k);l.append(el('h2','','السيارة'),row({n:'آخر مكان للسيارة',s:'افتحه في خرائط الجوال',d:ago(p.t)},()=>A.map(p.la,p.lo)))};
+const list=()=>{const l=$('#l');if(!l)return;l.textContent='';if(res==='link'){l.append(el('p','s','هذا رابط مختصر وما يبيّن المكان. افتحه في خرائط الجوال، وانسخ الإحداثيات (أرقام مثل 25.2715, 55.3051) والصقها هنا.'));return}
+ if(res){if(wip){l.append(el('p','s','أفتح الرابط من نت الجوال…'));return}if(!res.length)l.append(el('p','s','ما لقيت شيء بهذا الاسم. جرّب كلمة ثانية.'));res.forEach(p=>l.append(row(p,place)));return}
+ if(A&&(!S||S.la==null))last(l);if(S&&S.places||!A)l.append(el('h2','','أماكني'));if(!S)return;if(!S.places.length)l.append(el('p','s','ما حفظت أماكن للحين. ابحث عن مكان واحفظه.'));S.places.forEach(p=>l.append(row(p,place)));
+ if(S.la!=null&&A)last(l);else if(S.la!=null){l.append(el('h2','','السيارة'));const b=btn('احفظ مكان السيارة في خرائط الجوال',()=>{const u=S.la.toFixed(6)+','+S.lo.toFixed(6);open(/iPhone|iPad|Mac/.test(navigator.userAgent)?'https://maps.apple.com/?ll='+u+'&q='+encodeURIComponent('سيارتي'):'https://www.google.com/maps/search/?api=1&query='+u,'_blank')});b.style.width='100%';l.append(b)}};
+const V={
+go(m){if(A&&!key){m.append(el('h2','','اربط جوالك بشاشة السيارة'));['شغّل نقطة الاتصال في جوالك، واربط الشاشة عليها. ما يحتاج نت','في الشاشة: الإعدادات، ثم «ربط الجوال»','اضغط الزر هنا ووجّه الجوال على الرمز'].forEach((t,i)=>{const d=el('div','r'),x=el('span','',t);d.append(el('em','',i+1),x);m.append(d)});const b=btn('صوّر الرمز',()=>A.scan(),'go');b.style.cssText='width:100%;min-height:58px;margin-top:8px;font-size:18px';m.append(b);last(m);return}const i=el('input');i.type='search';i.placeholder='ابحث عن مكان، أو الصق موقع';i.value=q;i.setAttribute('aria-label','بحث');i.oninput=()=>look(i.value);const l=el('div');l.id='l';l.style.marginTop='12px';m.append(i,l);list()},
+scr(m){m.append(el('h2','','افتح على الشاشة'));const g=el('div','g');g.append(btn('الشاشة الرئيسية',()=>run({do:'home'},'انفتحت')),btn('الخريطة',()=>run({do:'map'},'انفتحت')));m.append(g);const l=el('div');m.append(el('h2','','التطبيقات'),l);const f=()=>{l.textContent='';apps.forEach(a=>l.append(row({n:a.n},()=>run({do:'open',id:a.id},'انفتح '+a.n))))};if(apps)f();else{l.append(el('p','s','جاري التحميل…'));run({do:'apps'}).then(j=>{if(j&&j.r){apps=j.r;if(tab==='scr')f()}})}},
+set(m){if(A){m.append(el('h2','','الربط'));m.append(row({n:key?'صوّر رمز جديد':'صوّر الرمز',s:'من الشاشة: الإعدادات، ثم «ربط الجوال»'},()=>A.scan()))}if(!S||!S.set)return;m.append(el('h2','','التشغيل'));const t=(k,n,s)=>{const b=el('button','r'),x=el('span'),w=el('i','sw');x.append(el('b','',n),el('small','s',s));w.append(el('i'));b.append(x,w);b.setAttribute('role','switch');b.setAttribute('aria-checked',S.set[k]);b.onclick=()=>run({do:'set',key:k,val:!S.set[k]});m.append(b)};
+ t('start_on','التشغيل مع السيارة','تفتح بنفسها أول ما تشتغل الشاشة');t('auto_on','فتح التطبيق المحدد',S.auto.n?S.auto.n+' يفتح تلقائياً':'ما اخترت تطبيق للحين');
+ m.append(row({n:'التطبيق المحدد',s:S.auto.n||'اختر تطبيق'},async()=>{if(!apps){const j=await run({do:'apps'});if(!j||!j.r)return;apps=j.r}sheet(d=>{d.append(el('h2','','أي تطبيق يفتح تلقائياً؟'));const b=el('div');b.style.cssText='max-height:55vh;overflow:auto;margin-top:12px';apps.forEach(a=>b.append(row({n:a.n,d:a.id===S.auto.id?'المحدد':''},()=>{shut();run({do:'auto',id:a.id},'صار '+a.n+' يفتح تلقائياً')})));d.append(b)})}));
+ m.append(el('h2','','العرض'));t('intro','الدخولية','الصورة والترحيب');t('trail','مسار الرحلة','خط على الخريطة للطريق اللي مشيته');
+ m.append(el('h2','','تنبيه السرعة'));const c=el('div','chips');[0,80,100,120,140].forEach(v=>c.append(btn(v||'بدون',()=>run({do:'limit',val:v}),S.limit===v?'on':'')));m.append(c)}};
+const draw=()=>{const a=document.activeElement;if(tab==='go'&&a&&a.type==='search')return list();const m=$('#m');m.textContent='';V[tab](m);document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.t===tab))};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;scrollTo(0,0);draw()});
+$('#end').onclick=()=>run({do:'end'},'انتهت الاتجاهات');
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)lost=0});
+draw();if(key)poll();else if(A)$('#t2').textContent='غير مربوط';else{off('افتح «ربط الجوال» في الشاشة وصوّر الرمز.');$('#t2').textContent='غير مربوط'}
+</script></body></html>

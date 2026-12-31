@@ -1,0 +1,36 @@
+name: CarPhone iOS
+on:
+  push:
+    branches: [car-phone-ios]
+  workflow_dispatch:
+permissions:
+  contents: write # for the Release
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: sw_vers; xcodebuild -version; xcrun simctl list runtimes
+      - run: bash build.sh
+      - name: Try it on a simulated iPhone
+        run: |
+          (python3 test/screen.py &) ; sleep 2
+          ID=$(xcrun simctl list devices available | grep -m1 "iPhone" | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b
+          xcrun simctl install $ID out/sim/CarPhone.app
+          xcrun simctl launch $ID om.ahmed.carphone; sleep 12; xcrun simctl io $ID screenshot out/unpaired.png; xcrun simctl terminate $ID om.ahmed.carphone
+          SIMCTL_CHILD_PAIR="http://127.0.0.1:8088/#abcdefghijkmnpqrstuv" xcrun simctl launch $ID om.ahmed.carphone; sleep 12; xcrun simctl io $ID screenshot out/paired.png
+          cat out/server.log | sort | uniq -c; grep -q "status key=True" out/server.log
+          xcrun simctl terminate $ID om.ahmed.carphone # fails if it had crashed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CarPhone
+          path: |
+            out/CarPhone.ipa
+            out/*.png
+            out/server.log
+      - name: Publish the IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "carphone-${{ github.run_number }}" out/CarPhone.ipa --target "${{ github.sha }}" --repo "${{ github.repository }}" --title "CarPhone ${{ github.run_number }}" --notes "ريموت السيارة، iOS 15 وأحدث. يحتاج توقيع وقت التثبيت." --latest=false
